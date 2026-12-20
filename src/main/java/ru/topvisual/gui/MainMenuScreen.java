@@ -1,5 +1,6 @@
 package ru.topvisual.gui;
 
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
@@ -45,7 +46,6 @@ public class MainMenuScreen extends Screen {
         openAnim = RenderEngine.lerp(openAnim, 1f, 0.08f);
         ctx.fillGradient(0, 0, width, height, 0xFF1A212B, 0xFF0C0F14);
 
-        // Силуэт панельного дома на фоне
         int topY = (int) (height * 0.34f);
         RenderEngine.drawRoundedRect(ctx, width * 0.18f, topY, width * 0.64f, height - topY + 10, 4, 0xFF141A22);
         for (int y = topY + 18; y < height - 15; y += 26) {
@@ -55,7 +55,6 @@ public class MainMenuScreen extends Screen {
             }
         }
 
-        // Анимированный косой дождь
         if (drops != null) {
             for (Drop d : drops) {
                 d.x -= d.spd * 0.35f;
@@ -94,7 +93,9 @@ public class MainMenuScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(Click click, boolean doubled) {
+        double mouseX = click.x();
+        double mouseY = click.y();
         if (mouseX <= 125 && mouseY <= 24) {
             TopVisualClient.useOriginalMenu = true;
             client.setScreen(new TitleScreen());
@@ -114,7 +115,6 @@ public class MainMenuScreen extends Screen {
                 return true;
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(click, doubled);
     }
 }
-
