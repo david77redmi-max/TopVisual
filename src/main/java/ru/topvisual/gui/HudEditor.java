@@ -30,9 +30,9 @@ public class HudEditor {
         for (Module m : ModuleManager.MODULES) {
             if (!m.enabled || !m.isHudWidget) continue;
 
-            ctx.getMatrices().push();
-            ctx.getMatrices().translate(m.hudX, m.hudY, 0);
-            ctx.getMatrices().scale(m.hudScale, m.hudScale, 1.0f);
+            ctx.getMatrices().pushMatrix();
+            ctx.getMatrices().translate(m.hudX, m.hudY);
+            ctx.getMatrices().scale(m.hudScale, m.hudScale);
 
             m.onHudRender(ctx, m.hudScale);
 
@@ -45,7 +45,7 @@ public class HudEditor {
                     ctx.drawTextWithShadow(mc.textRenderer, pct, 0, -10, ThemeManager.getColor(0));
                 }
             }
-            ctx.getMatrices().pop();
+            ctx.getMatrices().popMatrix();
         }
     }
 
