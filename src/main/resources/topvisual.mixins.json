@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "package": "ru.topvisual.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "TitleScreenMixin",
+    "GameRendererMixin",
+    "MouseMixin",
+    "KeyboardMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
