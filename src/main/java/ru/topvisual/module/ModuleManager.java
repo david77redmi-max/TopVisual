@@ -4,20 +4,24 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.text.Text;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.EntityHitResult;
 import ru.topvisual.manager.ClientManagers;
 import ru.topvisual.render.RenderEngine;
+import ru.topvisual.render.WorldRenderEngine;
 import ru.topvisual.theme.ThemeManager;
 
 import java.util.*;
 
 public class ModuleManager {
     public static final List<Module> MODULES = new ArrayList<>();
+    private static boolean wasDead = false;
 
     public static void init() {
         MODULES.clear();
@@ -52,17 +56,19 @@ public class ModuleManager {
         };
         MODULES.add(clickFriend);
 
+        Module targetEsp = new Module("TargetESP", Module.Category.COMBAT, true);
+        targetEsp.settings.add(new Module.Setting("Режим", List.of("Кольца", "Души", "Сфера", "Молнии"), 0));
+        targetEsp.settings.add(new Module.Setting("Размер", 1.0f, 0.5f, 2.5f, 0.1f));
+        MODULES.add(targetEsp);
+
         String[] combatMods = {
-            "TargetESP", "HitParticles", "HitBubbles", "CritParticles", "JumpCircle",
-            "KillEffect", "DamageNumbers", "TotemPop", "Trajectories", "SwingParticles",
-            "ReachCircles", "HitSound", "ComboCounter", "AttackAuraVisual", "CrystalVisuals"
+            "HitParticles", "HitBubbles", "CritParticles", "HitSound", "DamageNumbers",
+            "KillEffect", "JumpCircle", "ReachCircles", "TotemPop", "Trajectories"
         };
         for (String name : combatMods) {
-            Module m = new Module(name, Module.Category.COMBAT, name.equals("TargetESP") || name.equals("HitParticles") || name.equals("JumpCircle"));
-            m.settings.add(new Module.Setting("Размер", 1.0f, 0.4f, 2.5f, 0.1f));
-            m.settings.add(new Module.Setting("Свечение", true));
-            MODULES.add(m);
+            MODULES.add(new Module(name, Module.Category.COMBAT, name.equals("HitParticles") || name.equals("JumpCircle") || name.equals("DamageNumbers")));
         }
+
         // ==================== MISC ====================
         Module autoSprint = new Module("AutoSprint", Module.Category.MISC, true) {
             @Override
@@ -72,7 +78,6 @@ public class ModuleManager {
                 }
             }
         };
-        autoSprint.settings.add(new Module.Setting("Все стороны", false));
         MODULES.add(autoSprint);
 
         Module macros = new Module("Macros", Module.Category.MISC, true);
@@ -87,32 +92,56 @@ public class ModuleManager {
         zoom.settings.add(new Module.Setting("Кратность", 3.5f, 1.5f, 10.0f, 0.5f));
         MODULES.add(zoom);
 
-        String[] miscMods = {
-            "NoHurtCam", "NameProtect", "FreeLook", "BetterChat", "ItemScroller",
-            "AutoAccept", "MiddleClickPearl", "DeathCoords", "ChestStealerVisual", "ElytraSwapVisual"
+        Module noWeather = new Module("NoWeather", Module.Category.MISC, true) {
+            @Override
+            public void onTick(MinecraftClient mc) {
+                if (mc.world != null) mc.world.setRainGradient(0f);
+            }
         };
-        for (String name : miscMods) {
-            MODULES.add(new Module(name, Module.Category.MISC, name.equals("NoHurtCam") || name.equals("BetterChat")));
-        }
+        MODULES.add(noWeather);
+
+        Module noBad = new Module("NoBadEffects", Module.Category.MISC, true) {
+            @Override
+            public void onTick(MinecraftClient mc) {
+                if (mc.player != null) {
+                    mc.player.removeStatusEffect(StatusEffects.BLINDNESS);
+                    mc.player.removeStatusEffect(StatusEffects.NAUSEA);
+                }
+            }
+        };
+        MODULES.add(noBad);
+
+        Module deathCoords = new Module("DeathCoords", Module.Category.MISC, true) {
+            @Override
+            public void onTick(MinecraftClient mc) {
+                if (mc.player == null) return;
+                boolean dead = mc.player.isDead() || mc.player.getHealth() <= 0f;
+                if (dead && !wasDead) {
+                    mc.player.sendMessage(Text.literal(String.format("§7[§bTopVisual§7] Смерть на: §f%.0f, %.0f, %.0f", mc.player.getX(), mc.player.getY(), mc.player.getZ())), false);
+                }
+                wasDead = dead;
+            }
+        };
+        MODULES.add(deathCoords);
+
+        MODULES.add(new Module("NoHurtCam", Module.Category.MISC, true));
+        MODULES.add(new Module("NameProtect", Module.Category.MISC));
+        MODULES.add(new Module("BetterChat", Module.Category.MISC, true));
 
         // ==================== GRAPHICS ====================
         MODULES.add(new Module("Fullbright", Module.Category.GRAPHICS, true));
 
         Module swing = new Module("SwingAnimation", Module.Category.GRAPHICS, true);
-        swing.settings.add(new Module.Setting("Режим", List.of("Smooth", "Block", "Spin", "Bonk", "Push"), 0));
+        swing.settings.add(new Module.Setting("Режим", List.of("Smooth", "Block", "Spin", "Bonk"), 0));
         swing.settings.add(new Module.Setting("Скорость", 1.0f, 0.2f, 3.0f, 0.1f));
         MODULES.add(swing);
 
         String[] graphicsMods = {
-            "ESP", "Tracers", "Arrows", "NameTags", "Chams", "ChinaHat", "Halo", "Wings",
-            "Capes", "Trails", "ItemPhysics", "EnchantGlint", "ViewModel", "CustomWorld",
-            "AspectRatio", "NoWeather", "NoFire", "NoPumpkin", "NoBadEffects", "BlockOverlay",
-            "HoleESP", "StorageESP", "Breadcrumbs", "SkeletonESP", "CustomSky", "FogColor"
+            "ESP", "Chams", "NameTags", "Tracers", "Arrows", "ChinaHat", "Halo",
+            "Trails", "Breadcrumbs", "StorageESP", "HoleESP", "ItemPhysics", "NoFire", "ViewModel"
         };
         for (String name : graphicsMods) {
-            Module m = new Module(name, Module.Category.GRAPHICS, name.equals("ESP") || name.equals("Tracers") || name.equals("ItemPhysics"));
-            m.settings.add(new Module.Setting("Цвет темы", true));
-            MODULES.add(m);
+            MODULES.add(new Module(name, Module.Category.GRAPHICS, name.equals("ESP") || name.equals("NameTags") || name.equals("Trails")));
         }
         // ==================== DISPLAY (Умный HUD) ====================
         Module watermark = new Module("Watermark", Module.Category.DISPLAY, true) {
@@ -166,7 +195,6 @@ public class ModuleManager {
                 hudW = 112;
                 hudH = 20 + Math.max(1, bound.size()) * 12;
                 int col = ThemeManager.getColor(2);
-                RenderEngine.drawGlow(ctx, 0, 0, hudW, hudH, 6, col, 3);
                 RenderEngine.drawRoundedRect(ctx, 0, 0, hudW, hudH, 6, 0xE0141418);
                 RenderEngine.drawRoundedRect(ctx, 4, 0, hudW - 8, 2, 1, col);
                 ctx.drawTextWithShadow(mc.textRenderer, "KeyBinds", 7, 5, 0xFFFFFFFF);
@@ -184,8 +212,60 @@ public class ModuleManager {
             }
         };
         MODULES.add(keyBinds);
+
+        Module comboHud = new Module("ComboCounter", Module.Category.DISPLAY, true) {
+            { isHudWidget = true; hudX = 8; hudY = 76; }
+            @Override
+            public void onHudRender(DrawContext ctx, float scale) {
+                MinecraftClient mc = MinecraftClient.getInstance();
+                String txt = "Combo: " + WorldRenderEngine.currentCombo + "x";
+                hudW = mc.textRenderer.getWidth(txt) + 14;
+                hudH = 18;
+                RenderEngine.drawRoundedRect(ctx, 0, 0, hudW, hudH, 5, 0xE0141418);
+                ctx.drawTextWithShadow(mc.textRenderer, txt, 7, 5, ThemeManager.getColor(1));
+            }
+        };
+        MODULES.add(comboHud);
+
+        Module bpsHud = new Module("BPS", Module.Category.DISPLAY, true) {
+            { isHudWidget = true; hudX = 8; hudY = 98; }
+            @Override
+            public void onHudRender(DrawContext ctx, float scale) {
+                MinecraftClient mc = MinecraftClient.getInstance();
+                if (mc.player == null) return;
+                double dx = mc.player.getX() - mc.player.lastRenderX;
+                double dz = mc.player.getZ() - mc.player.lastRenderZ;
+                double bps = Math.hypot(dx, dz) * 20.0;
+                String txt = String.format("Speed: %.1f b/s", bps);
+                hudW = mc.textRenderer.getWidth(txt) + 14;
+                hudH = 18;
+                RenderEngine.drawRoundedRect(ctx, 0, 0, hudW, hudH, 5, 0xE0141418);
+                ctx.drawTextWithShadow(mc.textRenderer, txt, 7, 5, ThemeManager.getColor(3));
+            }
+        };
+        MODULES.add(bpsHud);
+        Module totemHud = new Module("TotemCounter", Module.Category.DISPLAY, true) {
+            { isHudWidget = true; hudX = 8; hudY = 120; }
+            @Override
+            public void onHudRender(DrawContext ctx, float scale) {
+                MinecraftClient mc = MinecraftClient.getInstance();
+                if (mc.player == null) return;
+                int count = 0;
+                for (int i = 0; i < mc.player.getInventory().size(); i++) {
+                    ItemStack st = mc.player.getInventory().getStack(i);
+                    if (st.isOf(Items.TOTEM_OF_UNDYING)) count += st.getCount();
+                }
+                String txt = "Totems: " + count;
+                hudW = mc.textRenderer.getWidth(txt) + 14;
+                hudH = 18;
+                RenderEngine.drawRoundedRect(ctx, 0, 0, hudW, hudH, 5, 0xE0141418);
+                ctx.drawTextWithShadow(mc.textRenderer, txt, 7, 5, count > 0 ? 0xFFFFD54F : 0xFFFF5555);
+            }
+        };
+        MODULES.add(totemHud);
+
         Module potions = new Module("Potions", Module.Category.DISPLAY, true) {
-            { isHudWidget = true; hudX = 8; hudY = 100; }
+            { isHudWidget = true; hudX = 8; hudY = 144; }
             @Override
             public void onHudRender(DrawContext ctx, float scale) {
                 MinecraftClient mc = MinecraftClient.getInstance();
@@ -272,7 +352,7 @@ public class ModuleManager {
         MODULES.add(armorHud);
 
         Module coords = new Module("Coords", Module.Category.DISPLAY, true) {
-            { isHudWidget = true; hudX = 8; hudY = 185; }
+            { isHudWidget = true; hudX = 8; hudY = 200; }
             @Override
             public void onHudRender(DrawContext ctx, float scale) {
                 MinecraftClient mc = MinecraftClient.getInstance();
