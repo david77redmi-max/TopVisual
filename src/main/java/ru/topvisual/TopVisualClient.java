@@ -4,10 +4,10 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 import ru.topvisual.config.ConfigManager;
 import ru.topvisual.gui.ClickGuiScreen;
@@ -30,10 +30,11 @@ public class TopVisualClient implements ClientModInitializer {
         ModuleManager.init();
         ConfigManager.load("default");
 
+        KeyBinding.Category cat = KeyBinding.Category.create(Identifier.of("topvisual", "main"));
         menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.topvisual.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "Top Visual"));
+                "key.topvisual.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, cat));
         zoomKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.topvisual.zoom", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, "Top Visual"));
+                "key.topvisual.zoom", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, cat));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null) return;
@@ -50,8 +51,10 @@ public class TopVisualClient implements ClientModInitializer {
             WorldRenderEngine.onTick(client);
         });
 
-        HudRenderCallback.EVENT.register((context, tickCounter) -> HudEditor.render(context));
-        WorldRenderEvents.AFTER_ENTITIES.register(WorldRenderEngine::render);
+        HudRenderCallback.EVENT.register((context, tickCounter) -> {
+            WorldRenderEngine.renderOverlay(context);
+            HudEditor.render(context);
+        });
     }
 
     public static void handleBindInput(int code) {
