@@ -2,6 +2,7 @@ package ru.topvisual.module;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
@@ -51,36 +52,17 @@ public class ModuleManager {
         };
         MODULES.add(clickFriend);
 
-        Module targetEsp = new Module("TargetESP", Module.Category.COMBAT, true);
-        targetEsp.settings.add(new Module.Setting("Режим", List.of("Кольца", "Призраки", "Сфера"), 0));
-        targetEsp.settings.add(new Module.Setting("Скорость", 1.2f, 0.3f, 3.0f, 0.1f));
-        targetEsp.settings.add(new Module.Setting("Радиус", 0.85f, 0.4f, 1.8f, 0.05f));
-        MODULES.add(targetEsp);
-
-        Module hitParticles = new Module("HitParticles", Module.Category.COMBAT, true);
-        hitParticles.settings.add(new Module.Setting("Форма", List.of("Звёзды", "Сферы", "Сердца", "Молнии"), 0));
-        hitParticles.settings.add(new Module.Setting("Количество", 16f, 5f, 40f, 1f));
-        MODULES.add(hitParticles);
-
-        Module hitBubbles = new Module("HitBubbles", Module.Category.COMBAT);
-        hitBubbles.settings.add(new Module.Setting("Размер", 1.0f, 0.4f, 2.5f, 0.1f));
-        MODULES.add(hitBubbles);
-
-        Module critParticles = new Module("CritParticles", Module.Category.COMBAT, true);
-        critParticles.settings.add(new Module.Setting("Множитель", 1.5f, 0.5f, 3.0f, 0.1f));
-        MODULES.add(critParticles);
-
-        Module jumpCircle = new Module("JumpCircle", Module.Category.COMBAT, true);
-        jumpCircle.settings.add(new Module.Setting("Стиль", List.of("Волна", "Двойной", "Неон"), 0));
-        jumpCircle.settings.add(new Module.Setting("Радиус", 1.2f, 0.5f, 2.5f, 0.1f));
-        jumpCircle.settings.add(new Module.Setting("Длительность", 1.2f, 0.5f, 3.0f, 0.1f));
-        MODULES.add(jumpCircle);
-
-        MODULES.add(new Module("KillEffect", Module.Category.COMBAT));
-        MODULES.add(new Module("DamageNumbers", Module.Category.COMBAT, true));
-        MODULES.add(new Module("TotemPop", Module.Category.COMBAT, true));
-        MODULES.add(new Module("Trajectories", Module.Category.COMBAT));
-
+        String[] combatMods = {
+            "TargetESP", "HitParticles", "HitBubbles", "CritParticles", "JumpCircle",
+            "KillEffect", "DamageNumbers", "TotemPop", "Trajectories", "SwingParticles",
+            "ReachCircles", "HitSound", "ComboCounter", "AttackAuraVisual", "CrystalVisuals"
+        };
+        for (String name : combatMods) {
+            Module m = new Module(name, Module.Category.COMBAT, name.equals("TargetESP") || name.equals("HitParticles") || name.equals("JumpCircle"));
+            m.settings.add(new Module.Setting("Размер", 1.0f, 0.4f, 2.5f, 0.1f));
+            m.settings.add(new Module.Setting("Свечение", true));
+            MODULES.add(m);
+        }
         // ==================== MISC ====================
         Module autoSprint = new Module("AutoSprint", Module.Category.MISC, true) {
             @Override
@@ -94,7 +76,7 @@ public class ModuleManager {
         MODULES.add(autoSprint);
 
         Module macros = new Module("Macros", Module.Category.MISC, true);
-        macros.settings.add(new Module.Setting("Пресет", List.of("/spawn", "/hub", "/home", "/rtp", "/ec"), 0));
+        macros.settings.add(new Module.Setting("Команда", List.of("/spawn", "/hub", "/home", "/rtp", "/ec", "/warp pvp"), 0));
         MODULES.add(macros);
 
         Module menuScale = new Module("MenuScale", Module.Category.MISC, true);
@@ -103,13 +85,15 @@ public class ModuleManager {
 
         Module zoom = new Module("Zoom", Module.Category.MISC, true);
         zoom.settings.add(new Module.Setting("Кратность", 3.5f, 1.5f, 10.0f, 0.5f));
-        zoom.settings.add(new Module.Setting("Плавность", true));
         MODULES.add(zoom);
 
-        MODULES.add(new Module("NoHurtCam", Module.Category.MISC, true));
-        MODULES.add(new Module("NameProtect", Module.Category.MISC));
-        MODULES.add(new Module("FreeLook", Module.Category.MISC));
-        MODULES.add(new Module("BetterChat", Module.Category.MISC, true));
+        String[] miscMods = {
+            "NoHurtCam", "NameProtect", "FreeLook", "BetterChat", "ItemScroller",
+            "AutoAccept", "MiddleClickPearl", "DeathCoords", "ChestStealerVisual", "ElytraSwapVisual"
+        };
+        for (String name : miscMods) {
+            MODULES.add(new Module(name, Module.Category.MISC, name.equals("NoHurtCam") || name.equals("BetterChat")));
+        }
 
         // ==================== GRAPHICS ====================
         MODULES.add(new Module("Fullbright", Module.Category.GRAPHICS, true));
@@ -117,48 +101,26 @@ public class ModuleManager {
         Module swing = new Module("SwingAnimation", Module.Category.GRAPHICS, true);
         swing.settings.add(new Module.Setting("Режим", List.of("Smooth", "Block", "Spin", "Bonk", "Push"), 0));
         swing.settings.add(new Module.Setting("Скорость", 1.0f, 0.2f, 3.0f, 0.1f));
-        swing.settings.add(new Module.Setting("Сила", 1.0f, 0.3f, 2.0f, 0.1f));
         MODULES.add(swing);
 
-        Module chinaHat = new Module("ChinaHat", Module.Category.GRAPHICS);
-        chinaHat.settings.add(new Module.Setting("Ширина", 0.65f, 0.3f, 1.2f, 0.05f));
-        chinaHat.settings.add(new Module.Setting("Высота", 0.35f, 0.15f, 0.7f, 0.05f));
-        chinaHat.settings.add(new Module.Setting("Показывать в 1-м лице", false));
-        MODULES.add(chinaHat);
-
-        Module halo = new Module("Halo", Module.Category.GRAPHICS);
-        halo.settings.add(new Module.Setting("Высота", 0.35f, 0.1f, 0.8f, 0.05f));
-        MODULES.add(halo);
-
-        Module trails = new Module("Trails", Module.Category.GRAPHICS, true);
-        trails.settings.add(new Module.Setting("Длина", 25f, 10f, 60f, 5f));
-        MODULES.add(trails);
-
-        Module esp = new Module("ESP", Module.Category.GRAPHICS, true);
-        esp.settings.add(new Module.Setting("Игроки", true));
-        esp.settings.add(new Module.Setting("Друзья зелёным", true));
-        esp.settings.add(new Module.Setting("Свечение", true));
-        MODULES.add(esp);
-
-        Module viewModel = new Module("ViewModel", Module.Category.GRAPHICS);
-        viewModel.settings.add(new Module.Setting("X смещение", 0.0f, -1.0f, 1.0f, 0.05f));
-        viewModel.settings.add(new Module.Setting("Y смещение", 0.0f, -1.0f, 1.0f, 0.05f));
-        viewModel.settings.add(new Module.Setting("Z смещение", 0.0f, -1.0f, 1.0f, 0.05f));
-        MODULES.add(viewModel);
-
-        MODULES.add(new Module("Wings", Module.Category.GRAPHICS));
-        MODULES.add(new Module("Capes", Module.Category.GRAPHICS, true));
-        MODULES.add(new Module("ItemPhysics", Module.Category.GRAPHICS, true));
-        MODULES.add(new Module("EnchantGlint", Module.Category.GRAPHICS, true));
-        MODULES.add(new Module("CustomWorld", Module.Category.GRAPHICS));
+        String[] graphicsMods = {
+            "ESP", "Tracers", "Arrows", "NameTags", "Chams", "ChinaHat", "Halo", "Wings",
+            "Capes", "Trails", "ItemPhysics", "EnchantGlint", "ViewModel", "CustomWorld",
+            "AspectRatio", "NoWeather", "NoFire", "NoPumpkin", "NoBadEffects", "BlockOverlay",
+            "HoleESP", "StorageESP", "Breadcrumbs", "SkeletonESP", "CustomSky", "FogColor"
+        };
+        for (String name : graphicsMods) {
+            Module m = new Module(name, Module.Category.GRAPHICS, name.equals("ESP") || name.equals("Tracers") || name.equals("ItemPhysics"));
+            m.settings.add(new Module.Setting("Цвет темы", true));
+            MODULES.add(m);
+        }
         // ==================== DISPLAY (Умный HUD) ====================
         Module watermark = new Module("Watermark", Module.Category.DISPLAY, true) {
             { isHudWidget = true; hudX = 8; hudY = 8; }
             @Override
             public void onHudRender(DrawContext ctx, float scale) {
                 MinecraftClient mc = MinecraftClient.getInstance();
-                String user = mc.getSession().getUsername();
-                String txt = "Top Visual  |  " + user + "  |  " + mc.getCurrentFps() + " FPS";
+                String txt = "Top Visual  |  " + mc.getSession().getUsername() + "  |  " + mc.getCurrentFps() + " FPS";
                 hudW = mc.textRenderer.getWidth(txt) + 16;
                 hudH = 20;
                 int col = ThemeManager.getColor(0);
@@ -295,8 +257,10 @@ public class ModuleManager {
                 hudW = 76;
                 hudH = 22;
                 RenderEngine.drawRoundedRect(ctx, 0, 0, hudW, hudH, 6, 0xCC141418);
+                EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
                 int x = 4;
-                for (ItemStack stack : mc.player.getArmorItems()) {
+                for (EquipmentSlot slot : slots) {
+                    ItemStack stack = mc.player.getEquippedStack(slot);
                     if (!stack.isEmpty()) {
                         ctx.drawItem(stack, x, 3);
                         ctx.drawStackOverlay(mc.textRenderer, stack, x, 3);
@@ -327,13 +291,13 @@ public class ModuleManager {
         if (mc.player == null || mc.interactionManager == null) return;
         Module mod = getByName(targetItem == Items.ENDER_PEARL ? "ClickPearl" : "ClickFirework");
         boolean returnSlot = mod == null || mod.settings.isEmpty() || mod.settings.get(0).boolVal;
-        int prevSlot = mc.player.getInventory().selectedSlot;
+        int prevSlot = mc.player.getInventory().getSelectedSlot();
         for (int i = 0; i < 9; i++) {
             if (mc.player.getInventory().getStack(i).isOf(targetItem)) {
-                mc.player.getInventory().selectedSlot = i;
+                mc.player.getInventory().setSelectedSlot(i);
                 mc.interactionManager.interactItem(mc.player, Hand.MAIN_HAND);
                 if (returnSlot) {
-                    mc.player.getInventory().selectedSlot = prevSlot;
+                    mc.player.getInventory().setSelectedSlot(prevSlot);
                 }
                 return;
             }
