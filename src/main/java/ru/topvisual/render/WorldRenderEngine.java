@@ -1,14 +1,16 @@
 package ru.topvisual.render;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.*;
-import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.render.Camera;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.hit.EntityHitResult;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
-import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import ru.topvisual.manager.ClientManagers;
 import ru.topvisual.module.ModuleManager;
 import ru.topvisual.theme.ThemeManager;
@@ -18,100 +20,136 @@ import java.util.List;
 
 public class WorldRenderEngine {
     private record JumpWave(Vec3d pos, long time) {}
-    private record TrailPoint(Vec3d pos, long time) {}
+    private record HitDot(Vec3d pos, Vec3d vel, long time) {}
 
     private static final List<JumpWave> JUMPS = new ArrayList<>();
-    private static final List<TrailPoint> TRAIL = new ArrayList<>();
+    private static final List<HitDot> DOTS = new ArrayList<>();
     private static boolean wasOnGround = true;
+    private static Entity lastTarget = null;
+    private static int lastHurtTime = 0;
 
     public static void onTick(MinecraftClient mc) {
-        if (mc.player == null) return;
+        if (mc.player == null || mc.world == null) return;
+
         if (wasOnGround && !mc.player.isOnGround() && mc.player.getVelocity().y > 0.1) {
-            JUMPS.add(new JumpWave(mc.player.getPos(), System.currentTimeMillis()));
+            JUMPS.add(new JumpWave(mc.player.getEntityPos(), System.currentTimeMillis()));
         }
         wasOnGround = mc.player.isOnGround();
 
-        if (ModuleManager.isEnabled("Trails")) {
-            TRAIL.add(new TrailPoint(mc.player.getPos().add(0, 0.25, 0), System.currentTimeMillis()));
+        if (mc.crosshairTarget instanceof EntityHitResult hit && hit.getEntity() instanceof LivingEntity liv) {
+            lastTarget = liv;
+            if (liv.hurtTime > 0 && liv.hurtTime != lastHurtTime && (ModuleManager.isEnabled("HitParticles") || ModuleManager.isEnabled("CritParticles"))) {
+                for (int i = 0; i < 14; i++) {
+                    double ang = (Math.PI * 2 * i) / 14.0;
+                    Vec3d vel = new Vec3d(Math.cos(ang) * 0.08, 0.05 + Math.random() * 0.08, Math.sin(ang) * 0.08);
+                    DOTS.add(new HitDot(liv.getEntityPos().add(0, liv.getHeight() * 0.6, 0), vel, System.currentTimeMillis()));
+                }
+            }
+            lastHurtTime = liv.hurtTime;
         }
+
         long now = System.currentTimeMillis();
-        JUMPS.removeIf(j -> now - j.time > 1400);
-        TRAIL.removeIf(t -> now - t.time > 900);
+        JUMPS.removeIf(j -> now - j.time > 1300);
+        DOTS.removeIf(d -> now - d.time > 900);
     }
 
-    public static void render(WorldRenderContext ctx) {
+    public static void renderOverlay(DrawContext ctx) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null || mc.world == null) return;
+        int sw = mc.getWindow().getScaledWidth();
+        int sh = mc.getWindow().getScaledHeight();
 
-        MatrixStack matrices = ctx.matrixStack();
-        Vec3d cam = ctx.camera().getPos();
-        matrices.push();
-        matrices.translate(-cam.x, -cam.y, -cam.z);
+        // 1. TargetESP + индикатор цели
+        if (ModuleManager.isEnabled("TargetESP") && lastTarget instanceof PlayerEntity target && target.isAlive() && mc.player.distanceTo(target) < 8f) {
+            float[] p = worldToScreen(mc, target.getEntityPos().add(0, target.getHeight() * 0.55, 0), sw, sh);
+            if (p != null) {
+                boolean friend = ClientManagers.isFriend(target.getName().getString());
+                int col = friend ? 0xFF55FF55 : ThemeManager.getColor(0);
+                float pulse = 14f + (float) Math.sin(System.currentTimeMillis() / 180.0) * 4f;
+                RenderEngine.drawGlow(ctx, p[0] - pulse, p[1] - pulse, pulse * 2, pulse * 2, pulse, col, 4);
+                RenderEngine.drawRoundedOutline(ctx, p[0] - pulse, p[1] - pulse, pulse * 2, pulse * 2, pulse, col);
+            }
+        }
 
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableDepthTest();
-        RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-
-        Matrix4f mat = matrices.peek().getPositionMatrix();
-        Tessellator tess = Tessellator.getInstance();
-        BufferBuilder buf = tess.begin(VertexFormat.DrawMode.DEBUG_LINES, VertexFormats.POSITION_COLOR);
-
+        // 2. JumpCircle (кастомные неоновые волны под ногами)
         if (ModuleManager.isEnabled("JumpCircle")) {
             for (JumpWave j : JUMPS) {
-                float p = (System.currentTimeMillis() - j.time) / 1400f;
-                drawRing(buf, mat, j.pos.x, j.pos.y + 0.02, j.pos.z, 0.2f + p * 1.1f, RenderEngine.applyAlpha(ThemeManager.getColor(0), 1f - p));
+                float progress = (System.currentTimeMillis() - j.time) / 1300f;
+                float[] p = worldToScreen(mc, j.pos, sw, sh);
+                if (p != null) {
+                    float r = 10f + progress * 34f;
+                    int col = RenderEngine.applyAlpha(ThemeManager.getColor(1), 1f - progress);
+                    RenderEngine.drawRoundedOutline(ctx, p[0] - r, p[1] - r * 0.45f, r * 2, r * 0.9f, r * 0.45f, col);
+                }
             }
         }
 
-        if (ModuleManager.isEnabled("TargetESP") && mc.crosshairTarget instanceof EntityHitResult hit && hit.getEntity() instanceof PlayerEntity target) {
-            float wave = (float) ((Math.sin(System.currentTimeMillis() / 350.0) + 1.0) / 2.0);
-            int col = ClientManagers.isFriend(target.getName().getString()) ? 0xFF55FF55 : ThemeManager.getColor(1);
-            drawRing(buf, mat, target.getX(), target.getY() + wave * target.getHeight(), target.getZ(), 0.75f, col);
-            drawRing(buf, mat, target.getX(), target.getY() + (1f - wave) * target.getHeight(), target.getZ(), 0.75f, col);
-        }
-
-        if ((ModuleManager.isEnabled("ChinaHat") || ModuleManager.isEnabled("Halo")) && !mc.options.getPerspective().isFirstPerson()) {
-            double hx = mc.player.getX(), hy = mc.player.getY() + mc.player.getHeight() + 0.12, hz = mc.player.getZ();
-            drawRing(buf, mat, hx, hy, hz, 0.55f, ThemeManager.getColor(0));
-            if (ModuleManager.isEnabled("ChinaHat")) {
-                drawRing(buf, mat, hx, hy + 0.14, hz, 0.28f, ThemeManager.getColor(2));
+        // 3. HitParticles & HitBubbles (кастомные светящиеся частицы при ударе)
+        for (HitDot d : DOTS) {
+            float life = (System.currentTimeMillis() - d.time) / 900f;
+            Vec3d pos = d.pos.add(d.vel.multiply(life * 14.0));
+            float[] p = worldToScreen(mc, pos, sw, sh);
+            if (p != null) {
+                int col = RenderEngine.applyAlpha(ThemeManager.getColor(2), 1f - life);
+                RenderEngine.drawCircle(ctx, p[0], p[1], 3.2f * (1f - life), col);
             }
         }
 
-        if (ModuleManager.isEnabled("Trails") && TRAIL.size() > 1) {
-            for (int i = 1; i < TRAIL.size(); i++) {
-                Vec3d a = TRAIL.get(i - 1).pos, b = TRAIL.get(i).pos;
-                int col = ThemeManager.getColor(i);
-                buf.vertex(mat, (float) a.x, (float) a.y, (float) a.z).color(col);
-                buf.vertex(mat, (float) b.x, (float) b.y, (float) b.z).color(col);
+        // 4. ESP, Tracers, NameTags и Arrows (друзья светится зелёным!)
+        boolean esp = ModuleManager.isEnabled("ESP");
+        boolean tracers = ModuleManager.isEnabled("Tracers");
+        boolean arrows = ModuleManager.isEnabled("Arrows");
+        if (esp || tracers || arrows) {
+            for (PlayerEntity pl : mc.world.getPlayers()) {
+                if (pl == mc.player) continue;
+                String name = pl.getName().getString();
+                boolean friend = ClientManagers.isFriend(name);
+                int col = friend ? 0xFF55FF55 : ThemeManager.getColor(0);
+
+                float[] top = worldToScreen(mc, pl.getEntityPos().add(0, pl.getHeight() + 0.2, 0), sw, sh);
+                float[] bot = worldToScreen(mc, pl.getEntityPos(), sw, sh);
+                if (top != null && bot != null) {
+                    float h = Math.max(12f, bot[1] - top[1]);
+                    float w = h * 0.52f;
+                    if (esp) {
+                        RenderEngine.drawRoundedOutline(ctx, bot[0] - w / 2f, top[1], w, h, 3, col);
+                        ctx.drawTextWithShadow(mc.textRenderer, name, (int) (bot[0] - mc.textRenderer.getWidth(name) / 2f), (int) top[1] - 10, col);
+                    }
+                    if (tracers) {
+                        drawLine(ctx, sw / 2f, sh / 2f, bot[0], bot[1], col);
+                    }
+                } else if (arrows) {
+                    double angle = Math.atan2(pl.getZ() - mc.player.getZ(), pl.getX() - mc.player.getX()) - Math.toRadians(mc.player.getYaw()) - Math.PI / 2.0;
+                    float ax = sw / 2f + (float) Math.cos(angle) * 48f;
+                    float ay = sh / 2f + (float) Math.sin(angle) * 48f;
+                    RenderEngine.drawCircle(ctx, ax, ay, 3.5f, col);
+                }
             }
         }
-
-        if (ModuleManager.isEnabled("ESP")) {
-            for (PlayerEntity p : mc.world.getPlayers()) {
-                if (p == mc.player) continue;
-                int col = ClientManagers.isFriend(p.getName().getString()) ? 0xFF55FF55 : ThemeManager.getColor(0);
-                drawRing(buf, mat, p.getX(), p.getY() + 0.05, p.getZ(), 0.55f, col);
-                drawRing(buf, mat, p.getX(), p.getY() + p.getHeight(), p.getZ(), 0.55f, col);
-            }
-        }
-
-        BuiltBuffer built = buf.endNullable();
-        if (built != null) BufferRenderer.drawWithGlobalProgram(built);
-
-        RenderSystem.enableDepthTest();
-        RenderSystem.disableBlend();
-        matrices.pop();
     }
 
-    private static void drawRing(BufferBuilder buf, Matrix4f mat, double cx, double cy, double cz, float r, int color) {
-        int segs = 36;
-        for (int i = 0; i < segs; i++) {
-            double a1 = (Math.PI * 2 * i) / segs;
-            double a2 = (Math.PI * 2 * (i + 1)) / segs;
-            buf.vertex(mat, (float) (cx + Math.cos(a1) * r), (float) cy, (float) (cz + Math.sin(a1) * r)).color(color);
-            buf.vertex(mat, (float) (cx + Math.cos(a2) * r), (float) cy, (float) (cz + Math.sin(a2) * r)).color(color);
+    private static float[] worldToScreen(MinecraftClient mc, Vec3d pos, int sw, int sh) {
+        Camera cam = mc.gameRenderer.getCamera();
+        Vec3d rel = pos.subtract(cam.getCameraPos());
+        Vector3f v = new Vector3f((float) rel.x, (float) rel.y, (float) rel.z);
+        Quaternionf rot = new Quaternionf(cam.getRotation()).conjugate();
+        rot.transform(v);
+        if (v.z >= -0.05f) return null;
+        double fov = Math.toRadians(mc.options.getFov().getValue());
+        float f = (float) (1.0 / Math.tan(fov / 2.0));
+        float aspect = (float) sw / (float) sh;
+        float sx = (sw / 2f) * (1f + (v.x * f / aspect) / -v.z);
+        float sy = (sh / 2f) * (1f - (v.y * f) / -v.z);
+        return new float[]{sx, sy};
+    }
+
+    private static void drawLine(DrawContext ctx, float x1, float y1, float x2, float y2, int color) {
+        int steps = (int) Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
+        if (steps <= 0) return;
+        for (int i = 0; i <= steps; i += 2) {
+            float t = i / (float) steps;
+            ctx.fill(Math.round(MathHelper.lerp(t, x1, x2)), Math.round(MathHelper.lerp(t, y1, y2)),
+                     Math.round(MathHelper.lerp(t, x1, x2)) + 1, Math.round(MathHelper.lerp(t, y1, y2)) + 1, color);
         }
     }
 }
